@@ -1,138 +1,171 @@
 "use client";
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import Navbar from "@/components/Navbar";
 import MarketChart from "@/components/MarketChart";
+import DJCreatorStudioModal from '@/components/social/DJCreatorStudioModal';
+import { loadFlowFeedPosts, FeedPost } from '@/lib/social/FlowFeedStore';
 import { useParams } from 'next/navigation';
 
 export default function DjProfile() {
   const params = useParams();
-  const djName = params?.slug ? (params.slug as string).replace('-', ' ').toUpperCase() : 'DJ SCONOSCIUTO';
+  const rawSlug = (params?.slug as string) || 'davidesquillace';
+  const djName = rawSlug === 'davidesquillace'
+    ? 'DAVIDE SQUILLACE'
+    : rawSlug.replace(/-/g, ' ').toUpperCase();
+
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [showCreator, setShowCreator] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setPosts(loadFlowFeedPosts());
+    sync();
+    window.addEventListener('flowfeed:updated', sync);
+    return () => window.removeEventListener('flowfeed:updated', sync);
+  }, []);
 
   return (
     <div className="container" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', paddingTop: '1rem', paddingBottom: '120px' }}>
       <Navbar />
 
       {/* Header Artista Premium */}
-      <div style={{ position: 'relative', width: '100%', height: '300px', borderRadius: '20px', overflow: 'hidden', marginBottom: '3rem', background: 'var(--surface-color)', display: 'flex', alignItems: 'flex-end', padding: '2rem' }}>
-        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'linear-gradient(to top, rgba(18,20,28,1), rgba(18,20,28,0))', zIndex: 1 }}></div>
-        <div style={{ zIndex: 2, display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-end' }}>
+      <div style={{
+        position: 'relative',
+        width: '100%',
+        height: '300px',
+        borderRadius: '20px',
+        overflow: 'hidden',
+        marginBottom: '2.5rem',
+        background: 'url(https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=1400&q=85) center/cover',
+        display: 'flex',
+        alignItems: 'flex-end',
+        padding: '2rem',
+        border: '1px solid rgba(0,240,255,0.3)'
+      }}>
+        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'linear-gradient(to top, rgba(8,11,22,0.96), rgba(8,11,22,0.35))', zIndex: 1 }}></div>
+        <div style={{ zIndex: 2, display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'flex-end', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
-            <h1 style={{ fontSize: '4rem', margin: 0, lineHeight: 1 }}>{djName}</h1>
-            <p style={{ color: 'var(--accent-secondary)', fontSize: '1.2rem', marginTop: '10px' }}>15.2M $FPM Market Cap • 1.2M Followers</p>
+            <span style={{ background: 'linear-gradient(90deg, #ff007a, #00f0ff)', padding: '4px 12px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 900 }}>
+              🎛️ SUPERSTAR DJ • VERIFIED STUDIO RIG
+            </span>
+            <h1 style={{ fontSize: '3.4rem', margin: '8px 0 0 0', lineHeight: 1 }}>{djName} ✓</h1>
+            <p style={{ color: '#00ff88', fontSize: '1.05rem', marginTop: '10px', fontWeight: 700 }}>
+              15.2M $FPM Market Cap • 1.2M Followers • Equip: Xone:96 + Moog Sub 37 + Pultec EQP-1A
+            </p>
           </div>
-          <div style={{ display: 'flex', gap: '1rem' }}>
-            <button className="btn-primary" style={{ padding: '10px 30px' }}>Invest in DJ Token</button>
-            <button className="btn-primary" style={{ background: 'transparent', border: '1px solid var(--text-main)', color: 'var(--text-main)' }}>Follow</button>
+          <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
+            <button
+              onClick={() => setShowCreator(true)}
+              style={{ background: 'linear-gradient(90deg, #00f0ff, #00ff88)', color: '#040814', border: 'none', padding: '12px 22px', borderRadius: '999px', fontWeight: 900, cursor: 'pointer' }}
+            >
+              📸 Pubblica nel Feed / Tagga Equip
+            </button>
+            <Link
+              href="/feed"
+              style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid #00f0ff', color: '#fff', padding: '12px 22px', borderRadius: '999px', fontWeight: 800, textDecoration: 'none' }}
+            >
+              🌐 Apri FlowGram Completo
+            </Link>
           </div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '3rem', flexDirection: 'row' }}>
-        
-        {/* Colonna Sinistra (Blog e Social Feed) */}
-        <div style={{ flex: 2 }}>
-          <h3 style={{ fontSize: '1.8rem', marginBottom: '1.5rem' }}>Exclusive Updates</h3>
-          
-          <div className="glass-panel" style={{ padding: '2rem', marginBottom: '2rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1rem' }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'var(--accent-primary)' }}></div>
-              <div>
-                <h4 style={{ margin: 0 }}>{djName}</h4>
-                <span style={{ fontSize: '0.8rem', color: 'var(--text-main)' }}>2 hours ago</span>
+      <div style={{ display: 'flex', gap: '2.5rem', flexWrap: 'wrap' }}>
+        {/* Colonna Sinistra: FlowGram Posts & Equipment Breakdown */}
+        <div style={{ flex: '2 1 560px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+            <h3 style={{ fontSize: '1.6rem', margin: 0 }}>📸 FlowGram • Post, Studio Equip &amp; Stems</h3>
+            <button
+              onClick={() => setShowCreator(true)}
+              style={{ background: 'rgba(0,240,255,0.15)', border: '1px solid #00f0ff', color: '#00f0ff', padding: '8px 16px', borderRadius: '999px', fontWeight: 800, cursor: 'pointer' }}
+            >
+              ➕ Nuovo Post / Equip
+            </button>
+          </div>
+
+          {posts.map(post => (
+            <div key={post.id} className="glass-panel" style={{ padding: '1.5rem', marginBottom: '2rem', border: '1px solid rgba(0,240,255,0.2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <img src={post.avatar} alt={post.author} style={{ width: '46px', height: '46px', borderRadius: '50%', objectFit: 'cover', border: '2px solid #00f0ff' }} />
+                  <div>
+                    <h4 style={{ margin: 0, fontSize: '1.05rem' }}>{post.author} <span style={{ color: '#00f0ff' }}>✓</span></h4>
+                    <span style={{ fontSize: '0.8rem', color: '#00ff88' }}>📍 {post.location} • {post.time}</span>
+                  </div>
+                </div>
+                <span style={{ background: 'rgba(0,240,255,0.14)', border: '1px solid #00f0ff', color: '#00f0ff', padding: '4px 10px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 800 }}>
+                  🎛️ {post.equipmentTags?.length || 0} Equip Taggati
+                </span>
+              </div>
+
+              <div style={{ position: 'relative', borderRadius: '14px', overflow: 'hidden', height: '360px', marginBottom: '1rem' }}>
+                <img src={post.images[0]} alt="Studio Rig" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                {post.equipmentTags?.map(tag => (
+                  <div
+                    key={tag.id}
+                    style={{
+                      position: 'absolute',
+                      left: `${tag.x}%`,
+                      top: `${tag.y}%`,
+                      transform: 'translate(-50%, -50%)',
+                      background: 'rgba(8,12,24,0.9)',
+                      border: '1.5px solid #00f0ff',
+                      color: '#fff',
+                      padding: '5px 11px',
+                      borderRadius: '999px',
+                      fontSize: '0.75rem',
+                      fontWeight: 800
+                    }}
+                  >
+                    🎛️ {tag.name}
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ background: 'rgba(0,255,136,0.06)', border: '1px solid rgba(0,255,136,0.25)', padding: '10px 14px', borderRadius: '10px', marginBottom: '1rem', fontSize: '0.82rem', color: '#00ff88', fontWeight: 700 }}>
+                🔌 Signal Chain: {post.signalChainSummary}
+              </div>
+
+              <p style={{ lineHeight: 1.55, marginBottom: '1rem', color: '#e2e8f0' }}>{post.content}</p>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: '1.2rem' }}>
+                  <span style={{ color: '#ff2a5f', fontWeight: 'bold' }}>❤️ {post.likes}</span>
+                  <span style={{ color: '#cbd5e1', fontWeight: 'bold' }}>💬 {post.comments.length} Commenti</span>
+                </div>
+                <Link href="/feed" style={{ color: '#00f0ff', fontWeight: 800, textDecoration: 'none', fontSize: '0.88rem' }}>
+                  Ascolta Stems &amp; Interagisci nel Feed ➔
+                </Link>
               </div>
             </div>
-            <p style={{ lineHeight: 1.6, marginBottom: '1.5rem' }}>
-              Just dropped my new EP exclusively on FlowPulseM! The first 100 people to buy the token will get VIP backstage access to my next show in Ibiza. Let's build this new economy together! 🎵🔥
-            </p>
-            <img src="https://images.unsplash.com/photo-1571266028243-cb40fce75729?q=80&w=800&auto=format&fit=crop" alt="DJ Set" style={{ width: '100%', borderRadius: '12px', marginBottom: '1rem' }} />
-            <div style={{ display: 'flex', gap: '1rem' }}>
-              <button style={{ background: 'none', border: 'none', color: 'var(--accent-secondary)', cursor: 'pointer', fontWeight: 'bold' }}>❤️ 4.2k</button>
-              <button style={{ background: 'none', border: 'none', color: 'var(--text-main)', cursor: 'pointer' }}>💬 342 Comments</button>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {/* Colonna Destra (Dati Finanziari e Tracks) */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          
+        {/* Colonna Destra: Dati Finanziari e Tour */}
+        <div style={{ flex: '1 1 320px', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
           <div className="glass-panel" style={{ padding: '1.5rem' }}>
             <h4 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>DJ Token Performance</h4>
             <MarketChart />
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-main)', marginTop: '1rem', textAlign: 'center' }}>
-              Marketing Automatico Attivo: Algoritmo di segnalazione Web3 in esecuzione... 🟢
-            </p>
           </div>
 
-          <div className="glass-panel" style={{ padding: '1.5rem' }}>
-            <h4 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>Top Tracks & Stems</h4>
-            {[1, 2, 3].map((i) => (
-              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{ width: '30px', height: '30px', background: 'var(--accent-secondary)', borderRadius: '4px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                    {i === 2 ? '🎛️' : '🎵'}
-                  </div>
-                  <span style={{ fontSize: '0.9rem' }}>{i === 2 ? `Track ${i} (Vocal Stem)` : `Track ${i}`}</span>
-                </div>
-                <span style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>0.0{i} $FPM</span>
-              </div>
-            ))}
-          </div>
-
-          <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid var(--accent-primary)', background: 'rgba(138, 43, 226, 0.05)' }}>
-            <h4 style={{ marginBottom: '5px', fontSize: '1.2rem', color: 'var(--text-highlight)' }}>🎟️ Live Tour Tickets</h4>
-            <p style={{ fontSize: '0.8rem', color: '#00ff00', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>🛡️</span> Protected by Anti-Scalp Smart Contract
-            </p>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', paddingBottom: '10px', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 'bold' }}>Amnesia, Ibiza</p>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-main)' }}>15 Aug 2026 • Native Web3 Ticket</p>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <button className="btn-primary" style={{ padding: '5px 15px', fontSize: '0.8rem', marginBottom: '5px' }}>10 $FPM</button>
-                <p style={{ margin: 0, fontSize: '0.65rem', color: 'var(--text-main)' }}>Max Resale: 10 $FPM</p>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 'bold' }}>Tomorrowland, Boom</p>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', margin: 0 }}>
-                  <span style={{ fontSize: '0.7rem', background: '#e1306c', padding: '2px 6px', borderRadius: '4px', color: 'white' }}>Wrapped Web2</span>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-main)' }}>22 Aug 2026</p>
-                </div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <button className="btn-primary" style={{ padding: '5px 15px', fontSize: '0.8rem', background: 'var(--surface-color)', marginBottom: '5px' }}>Fiat or 15 $FPM</button>
-                <p style={{ margin: 0, fontSize: '0.65rem', color: 'var(--text-main)' }}>Auto-Purchased via API</p>
-              </div>
-            </div>
-            
-            <p style={{ fontSize: '0.7rem', color: 'var(--accent-secondary)', marginTop: '1rem', textAlign: 'center', borderTop: '1px solid rgba(255,255,255,0.1)', paddingTop: '10px' }}>
-              I biglietti nativi non possono essere rivenduti a prezzo maggiorato. <br/> Il bagarinaggio è matematicamente impossibile.
-            </p>
-          </div>
-
-          <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid #FFD700', background: 'rgba(255, 215, 0, 0.05)', marginTop: '2rem' }}>
+          <div className="glass-panel" style={{ padding: '1.5rem', border: '1px solid #FFD700', background: 'rgba(255, 215, 0, 0.05)' }}>
             <h4 style={{ marginBottom: '5px', fontSize: '1.2rem', color: '#FFD700' }}>👑 Ultra-VIP Web3 Experience</h4>
-            <p style={{ fontSize: '0.8rem', color: 'var(--text-main)', marginBottom: '1.5rem' }}>
-              Vivi l'evento da una prospettiva milionaria.
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-main)', marginBottom: '1rem' }}>
+              Tavolo in Console + Studio Masterclass con {djName}
             </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 'bold' }}>Tavolo in Console con {djName}</p>
-                <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-main)' }}>Accesso Backstage, Drink Premium e Meet & Greet Esclusivo</p>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <button className="btn-primary" style={{ padding: '8px 20px', fontSize: '1rem', background: 'linear-gradient(90deg, #FFD700, #FFA500)', color: '#000', fontWeight: 'bold' }}>15.000 $FPM</button>
-                <p style={{ margin: 0, fontSize: '0.65rem', color: 'var(--text-main)', marginTop: '5px' }}>Cryptographic VIP Pass (QR)</p>
-              </div>
-            </div>
+            <button className="btn-primary" style={{ width: '100%', padding: '10px', background: 'linear-gradient(90deg, #FFD700, #FFA500)', color: '#000', fontWeight: 'bold' }}>
+              Prenota con 15.000 $FPM
+            </button>
           </div>
-
         </div>
       </div>
+
+      {showCreator && (
+        <DJCreatorStudioModal
+          onClose={() => setShowCreator(false)}
+          onPublished={() => setPosts(loadFlowFeedPosts())}
+        />
+      )}
     </div>
   );
 }

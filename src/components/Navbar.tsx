@@ -20,6 +20,7 @@ const languageFlags: Record<Language, { flag: string, name: string }> = {
 
 const navLinks = [
   { href: '/feed',          labelKey: 'Flow Feed',     color: 'var(--accent-green)' },
+  { href: '/dashboard/dj',  labelKey: 'Console DJ',    color: '#00f0ff'            },
   { href: '/artists',       labelKey: 'Artisti',       color: 'var(--text-main)'   },
   { href: '/marketplace',   labelKey: 'Marketplace',   color: 'var(--text-main)'   },
   { href: '/compravendita', labelKey: 'Compravendita', color: 'var(--accent-blue)' },
