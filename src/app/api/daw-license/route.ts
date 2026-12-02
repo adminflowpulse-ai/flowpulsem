@@ -1,29 +1,20 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import { put, get, BlobNotFoundError, BlobError } from '@vercel/blob';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const s3Client = new S3Client({
-  region: process.env.AWS_REGION || 'eu-north-1',
-  credentials: {
-    accessKeyId: process.env.AWS_ACCESS_KEY_ID || '',
-    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || ''
-  }
-});
-
-const BUCKET = process.env.AWS_S3_BUCKET_NAME || '';
-const PREFIX = 'private/daw-licenses';
+const PREFIX = 'daw-licenses';
 
 function getServerMasterKey(): Buffer {
-  const secret = process.env.AWS_SECRET_ACCESS_KEY || '';
+  const secret = process.env.BLOB_READ_WRITE_TOKEN || '';
   if (!secret) throw new Error('Server DRM secret not configured');
-  return crypto.createHash('sha256').update(`${secret}:FP_ONE_TIME_VAULT_DRM_V1`).digest();
+  return crypto.createHash('sha256').update(`${secret}:FP_ONE_TIME_VAULT_DRM_V2`).digest();
 }
 
 function getExpectedAdminAuth(): string {
-  return crypto.createHmac('sha256', getServerMasterKey()).update('FP_ADMIN_ISSUE_V1').digest('hex');
+  return crypto.createHmac('sha256', getServerMasterKey()).update('FP_ADMIN_ISSUE_V2').digest('hex');
 }
 
 function encryptJson(obj: unknown): Buffer {
@@ -33,11 +24,11 @@ function encryptJson(obj: unknown): Buffer {
   const pt = Buffer.from(JSON.stringify(obj), 'utf8');
   const ct = Buffer.concat([cipher.update(pt), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return Buffer.concat([Buffer.from('FPL1'), iv, tag, ct]);
+  return Buffer.concat([Buffer.from('FPL2'), iv, tag, ct]);
 }
 
 function decryptJson(buf: Buffer): Record<string, unknown> {
-  if (!buf || buf.length < 32 || buf.subarray(0, 4).toString('utf8') !== 'FPL1') {
+  if (!buf || buf.length < 32 || buf.subarray(0, 4).toString('utf8') !== 'FPL2') {
     throw new Error('Invalid encrypted license record');
   }
   const key = getServerMasterKey();
@@ -65,19 +56,18 @@ function safeEqualHex(a: string, b: string): boolean {
   }
 }
 
-async function readS3Buffer(key: string): Promise<Buffer | null> {
+async function readPrivateBlob(pathname: string): Promise<Buffer | null> {
   try {
-    const res = await s3Client.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }));
-    if (!res.Body) return null;
-    const chunks: Uint8Array[] = [];
-    for await (const chunk of res.Body as AsyncIterable<Uint8Array>) {
-      chunks.push(chunk);
-    }
-    return Buffer.concat(chunks);
+    const res = await get(pathname, { access: 'private', useCache: false });
+    if (!res || res.statusCode !== 200 || !res.stream) return null;
+    const ab = await new Response(res.stream).arrayBuffer();
+    return Buffer.from(ab);
   } catch (err: unknown) {
-    const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;
-    const status = (err as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-    if (code === 'NoSuchKey' || status === 404) return null;
+    if (err instanceof BlobNotFoundError) return null;
+    const msg = String((err as { message?: string })?.message || '').toLowerCase();
+    if (msg.includes('not found') || msg.includes('404') || msg.includes('does not exist')) {
+      return null;
+    }
     throw err;
   }
 }
@@ -93,7 +83,7 @@ export async function GET(request: Request) {
     if (!tokenId) {
       return NextResponse.json({ ok: false, error: 'Missing tokenId' }, { status: 400 });
     }
-    const raw = await readS3Buffer(`${PREFIX}/${tokenId}.enc`);
+    const raw = await readPrivateBlob(`${PREFIX}/${tokenId}.enc`);
     if (!raw) {
       return NextResponse.json({ ok: true, exists: false });
     }
@@ -130,7 +120,7 @@ export async function PUT(request: Request) {
     const tokenSig = String(body?.tokenSig || '').trim();
     const vaultKeyHex = String(body?.vaultKeyHex || '').trim();
     const recipientLabel = String(body?.recipientLabel || 'VIP Demo').trim().slice(0, 80);
-    const maxOpens = Math.max(1, Math.min(1, Number(body?.maxOpens) || 1));
+    const maxOpens = 1;
 
     if (!tokenId || tokenSig.length < 32 || !/^[0-9a-f]{64}$/i.test(vaultKeyHex)) {
       return NextResponse.json({ ok: false, error: 'Invalid token parameters' }, { status: 400 });
@@ -149,12 +139,12 @@ export async function PUT(request: Request) {
       machineHash: null
     };
 
-    await s3Client.send(new PutObjectCommand({
-      Bucket: BUCKET,
-      Key: `${PREFIX}/${tokenId}.enc`,
-      Body: encryptJson(record),
-      ContentType: 'application/octet-stream'
-    }));
+    await put(`${PREFIX}/${tokenId}.enc`, encryptJson(record), {
+      access: 'private',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: 'application/octet-stream'
+    });
 
     return NextResponse.json({
       ok: true,
@@ -171,7 +161,7 @@ export async function PUT(request: Request) {
 
 /**
  * POST /api/daw-license
- * One-time atomic consume: burns the token forever on first launch and returns the RAM-only vaultKeyHex ONCE.
+ * Atomic one-time consume: burns token forever on Launch #1 & returns RAM-only vaultKeyHex ONCE.
  */
 export async function POST(request: Request) {
   try {
@@ -187,7 +177,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const raw = await readS3Buffer(`${PREFIX}/${tokenId}.enc`);
+    const raw = await readPrivateBlob(`${PREFIX}/${tokenId}.enc`);
     if (!raw) {
       return NextResponse.json(
         { allowed: false, code: 'UNKNOWN_TOKEN', message: 'Licenza monouso non trovata o revocata.' },
@@ -216,19 +206,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Atomic S3 conditional lock (IfNoneMatch: "*") guarantees strictly <= 1 concurrent launch ever succeeds!
+    // Atomic create-once lock file (allowOverwrite: false) prevents race conditions across 2 PCs!
     const burnedAt = new Date().toISOString();
     try {
-      await s3Client.send(new PutObjectCommand({
-        Bucket: BUCKET,
-        Key: `${PREFIX}/${tokenId}.burn`,
-        Body: encryptJson({ tokenId, burnedAt, machineHash }),
-        ContentType: 'application/octet-stream',
-        IfNoneMatch: '*'
-      }));
+      await put(`${PREFIX}/${tokenId}.burn`, encryptJson({ tokenId, burnedAt, machineHash }), {
+        access: 'private',
+        addRandomSuffix: false,
+        allowOverwrite: false,
+        contentType: 'application/octet-stream'
+      });
     } catch (condErr: unknown) {
-      const status = (condErr as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
-      if (status === 412 || status === 409) {
+      if (condErr instanceof BlobError || String((condErr as { message?: string })?.message || '').toLowerCase().includes('already exists')) {
         return NextResponse.json(
           {
             allowed: false,
@@ -241,7 +229,7 @@ export async function POST(request: Request) {
       throw condErr;
     }
 
-    // Overwrite record permanently destroying vaultKeyHex so it can NEVER be issued a second time
+    // Permanently overwrite license record destroying vaultKeyHex forever
     const burnedRecord = {
       ...rec,
       vaultKeyHex: null,
@@ -250,12 +238,12 @@ export async function POST(request: Request) {
       usedAt: burnedAt,
       machineHash
     };
-    await s3Client.send(new PutObjectCommand({
-      Bucket: BUCKET,
-      Key: `${PREFIX}/${tokenId}.enc`,
-      Body: encryptJson(burnedRecord),
-      ContentType: 'application/octet-stream'
-    }));
+    await put(`${PREFIX}/${tokenId}.enc`, encryptJson(burnedRecord), {
+      access: 'private',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: 'application/octet-stream'
+    });
 
     return NextResponse.json({
       allowed: true,
